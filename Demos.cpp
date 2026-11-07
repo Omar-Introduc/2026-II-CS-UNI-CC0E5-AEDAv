@@ -11,6 +11,7 @@
 #include "containers/circulardoublelinkedlist.h"
 #include "containers/Heap.h"
 #include "containers/binarytree.h"
+#include "containers/avltree.h"
 #include "utilities/printcolored.h"
 #include "Demos.h"
 using namespace std;
@@ -98,8 +99,12 @@ void TestTraversal(Container &container) {
     // nodo cuyo valor sea mayor que el del primer elemento del container.
     if (!container.empty()) {
         auto threshold = (*container.begin()).getValue();
-        Node &found = container.FirstThat(IsGreaterThan<Node, decltype(threshold)>, threshold);
-        cout << "FirstThat (primer valor > " << threshold << "): " << found << endl;
+        try {
+            Node &found = container.FirstThat(IsGreaterThan<Node, decltype(threshold)>, threshold);
+            cout << "FirstThat (primer valor > " << threshold << "): " << found << endl;
+        } catch (const exception &e) {
+            cout << "FirstThat: ningun valor es mayor que " << threshold << " (" << e.what() << ")" << endl;
+        }
     }
 }
 
@@ -120,8 +125,12 @@ void TestForwardTraversal(Container &container){
     // Prueba de FirstThat(): primer nodo cuyo valor sea mayor que el primero
     if (container.begin() != container.end()) {
         auto threshold = (*container.begin()).getValue();
-        Node &found = container.FirstThat(IsGreaterThan<Node, decltype(threshold)>, threshold);
-        cout << "FirstThat (primer valor > " << threshold << "): " << found << endl;
+        try {
+            Node &found = container.FirstThat(IsGreaterThan<Node, decltype(threshold)>, threshold);
+            cout << "FirstThat (primer valor > " << threshold << "): " << found << endl;
+        } catch (const exception &e) {
+            cout << "FirstThat: ningun valor es mayor que " << threshold << " (" << e.what() << ")" << endl;
+        }
     }
 }
 
@@ -323,35 +332,177 @@ void DemoHeap() {
 
 template <typename TreeContainer>
 void TestBinaryTree(TreeContainer &tree, const string &filename) {
+    using Node = typename TreeContainer::Node;
     ofstream(filename, ios::trunc).close();
 
-    // Pruebas de insercion y persistencia
+    // 1. Pruebas de insercion y persistencia
     TestContainer(tree, {{50, 5}, {20, 2}, {80, 8}, {10, 1}, {30, 3}, {70, 7}, {90, 9}}, filename);
-    // Recorrido in-order
+
+    cout << "\nVisualizacion vertical del arbol:" << endl;
+    tree.PrintVertical();
+
+    // 2. Recorrido estandar In-Order
     TestTraversal(tree);
 
+    // 3. Pruebas de los 6 recorridos en 1 sola clase de iterador
+    cout << "\nPruebas de los 6 recorridos (6-en-1 iteradores):" << endl;
+    cout << "1. InOrder   (Forward):  [ "; tree.in_order().call(PrintNode<Node>, cout); cout << "]" << endl;
+    cout << "2. InOrder   (Backward): [ "; tree.reverse_in_order().call(PrintNode<Node>, cout); cout << "]" << endl;
+    cout << "3. PreOrder  (Forward):  [ "; tree.pre_order().call(PrintNode<Node>, cout); cout << "]" << endl;
+    cout << "4. PreOrder  (Backward): [ "; tree.reverse_pre_order().call(PrintNode<Node>, cout); cout << "]" << endl;
+    cout << "5. PostOrder (Forward):  [ "; tree.post_order().call(PrintNode<Node>, cout); cout << "]" << endl;
+    cout << "6. PostOrder (Backward): [ "; tree.reverse_post_order().call(PrintNode<Node>, cout); cout << "]" << endl;
+
+    // 4. Modificaciones con ApplyFunction
     tree.ApplyFunction(AddOne);
-    cout << "Arbol tras usar AddOne: " << tree << endl;
+    cout << "\nArbol tras usar AddOne: " << tree << endl;
+    tree.PrintVertical();
+
     tree.ApplyFunction(AddX<TX>, TX(10));
     cout << "Arbol tras usar AddX(10): " << tree << endl;
+    tree.PrintVertical();
 
+    // 5. Limpieza
     tree.clear();
-    cout << "Arbol luego de usar clear: " << tree << endl;
+    cout << "Arbol luego de usar clear: " << tree << " (empty: " << boolalpha << tree.empty() << ")" << endl;
 
-    // lectura
+    // 6. Lectura y deserializacion desde archivo
     TreeContainer new_tree;
     ifstream in(filename);
     in >> new_tree;
     in.close();
-    cout << "Arbol leido desde archivo: " << new_tree << endl;
+    cout << "\nArbol leido desde archivo (" << filename << "): " << new_tree << endl;
+    new_tree.PrintVertical();
 
     tree = new_tree;
-    cout << "Arbol tras operator=: " << tree << endl;
+    cout << "Arbol tras operator= (copia profunda en Pre-Order): " << tree << endl;
+
+    // 7. Pruebas exhaustivas de remove (eliminacion)
+    cout << "\n--- Pruebas de eliminacion (remove) ---" << endl;
+    // Caso 1: Eliminar hoja (10)
+    tree.remove(10);
+    cout << "Tras eliminar 10 (nodo hoja): " << tree << endl;
+    tree.PrintVertical();
+
+    // Caso 2: Eliminar nodo con 1 hijo (20)
+    tree.remove(20);
+    cout << "Tras eliminar 20 (nodo con 1 hijo): " << tree << endl;
+    tree.PrintVertical();
+
+    // Caso 3: Eliminar raiz / nodo con 2 hijos (50)
+    tree.remove(50);
+    cout << "Tras eliminar 50 (raiz con 2 hijos): " << tree << endl;
+    tree.PrintVertical();
+
+    // Caso 4: Intentar eliminar un valor inexistente
+    try {
+        tree.remove(999);
+    } catch (const out_of_range &e) {
+        cout << "Excepcion esperada al eliminar 999: " << e.what() << endl;
+    }
 }
 
 void DemoBinaryTree() {
     cout << "\n";
-    PrintColored(cout, "Pruebas para BinaryTree", Color::Yellow);
-    BinaryTree<BinaryTreeAscTraits<TX>> tree;
-    TestBinaryTree(tree, "binarytree.txt");
+    PrintColored(cout, "Pruebas para BinaryTree ascendente", Color::Yellow);
+    BinaryTree<BinaryTreeAscTraits<TX>> asc_tree;
+    TestBinaryTree(asc_tree, "binarytree_asc.txt");
+
+    cout << "\n";
+    PrintColored(cout, "Pruebas para BinaryTree descendente", Color::Yellow);
+    BinaryTree<BinaryTreeDescTraits<TX>> desc_tree;
+    TestBinaryTree(desc_tree, "binarytree_desc.txt");
+}
+
+template <typename TreeContainer>
+void DisplayTreeMetrics(const TreeContainer &tree) {
+    cout << "  -> Altura: " << tree.height()
+         << " | Balanceado: " << boolalpha << tree.isBalanced()
+         << " | Total nodos: " << tree.size() << endl;
+}
+
+template <typename TreeContainer>
+void RunRotationTest(const string &rotation_name, initializer_list<TX> values) {
+    TreeContainer tree;
+    cout << "\nProbando caso " << rotation_name << " con inserciones:";
+    for (TX val : values) {
+        cout << " " << val;
+        tree.insert(val, Ref(val));
+    }
+    cout << endl;
+    tree.PrintVertical();
+    DisplayTreeMetrics(tree);
+}
+
+template <typename TreeContainer>
+void TestAVLTree(TreeContainer &tree, const string &filename) {
+    // 1. REUTILIZACION TOTAL: Ejecuta la suite completa de Binary Tree sobre AVL
+    PrintColored(cout, ">>> Reutilizando suite de Binary Tree sobre AVLTree <<<", Color::Cyan);
+    TestBinaryTree(tree, filename);
+
+    // 2. Comprobacion visual de los 4 casos canonicos de rotacion AVL
+    cout << "\n======================================================" << endl;
+    cout << "   DEMOSTRACION DE LOS 4 CASOS DE ROTACION AVL" << endl;
+    cout << "======================================================" << endl;
+    RunRotationTest<TreeContainer>("Left-Left (LL) -> Rotacion Derecha Simple", {30, 20, 10});
+    RunRotationTest<TreeContainer>("Right-Right (RR) -> Rotacion Izquierda Simple", {10, 20, 30});
+    RunRotationTest<TreeContainer>("Left-Right (LR) -> Doble Rotacion (Izq-Der)", {30, 10, 20});
+    RunRotationTest<TreeContainer>("Right-Left (RL) -> Doble Rotacion (Der-Izq)", {10, 30, 20});
+
+    // 3. Insercion secuencial (1 al 7):
+    // En un BST simple degeneraria en una lista de altura 7. En AVL mantiene altura logaritmica O(log N).
+    cout << "\n======================================================" << endl;
+    cout << "   INSERCION SECUENCIAL 1..7 (Degeneracion vs Balanceo)" << endl;
+    cout << "======================================================" << endl;
+    TreeContainer sequential;
+    for (TX i = 1; i <= 7; ++i) sequential.insert(i, Ref(i));
+    cout << "Arbol resultante: " << sequential << endl;
+    sequential.PrintVertical();
+    DisplayTreeMetrics(sequential);
+
+    // 4. Pruebas de Semantica de Movimiento y Copia
+    cout << "\n--- Semantica de Copia y Movimiento en AVL ---" << endl;
+    TreeContainer copied(sequential);
+    cout << "Copia profunda: " << copied << endl;
+    DisplayTreeMetrics(copied);
+
+    TreeContainer moved(std::move(copied));
+    cout << "Tras mover la copia a 'moved': " << moved << endl;
+    cout << "Estado de 'copied' post-move (empty): " << boolalpha << copied.empty() << endl;
+    DisplayTreeMetrics(moved);
+
+    // 5. Eliminaciones sucesivas que desencadenan rotaciones de rebalanceo
+    cout << "\n--- Rebalanceo durante eliminaciones ---" << endl;
+    moved.remove(1);
+    moved.remove(3);
+    moved.remove(2);
+    cout << "Tras eliminar 1, 3 y 2: " << moved << endl;
+    moved.PrintVertical();
+    DisplayTreeMetrics(moved);
+
+    // 6. Prueba de estres con 1,000 elementos
+    cout << "\n======================================================" << endl;
+    cout << "   PRUEBA DE ESTRES CON 1,000 ELEMENTOS CONCURRENTES" << endl;
+    cout << "======================================================" << endl;
+    TreeContainer large;
+    for (TX i = 1; i <= 1000; ++i) large.insert(i, Ref(i));
+    cout << "1,000 nodos insertados secuencialmente:" << endl;
+    DisplayTreeMetrics(large);
+
+    // Eliminamos los 500 numeros pares para provocar rebalanceos continuos
+    for (TX i = 2; i <= 1000; i += 2) large.remove(i);
+    cout << "Tras eliminar los 500 pares:" << endl;
+    DisplayTreeMetrics(large);
+}
+
+void DemoAVLTree() {
+    cout << "\n";
+    PrintColored(cout, "Pruebas para AVLTree ascendente", Color::Yellow);
+    AVLTree<AVLTreeAscTraits<TX>> asc_tree;
+    TestAVLTree(asc_tree, "avltree_asc.txt");
+
+    cout << "\n";
+    PrintColored(cout, "Pruebas para AVLTree descendente", Color::Yellow);
+    AVLTree<AVLTreeDescTraits<TX>> desc_tree;
+    TestAVLTree(desc_tree, "avltree_desc.txt");
 }
